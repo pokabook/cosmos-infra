@@ -1,0 +1,29 @@
+{
+  "chain_name": "cosmos-testnet-1",
+  "api": [
+    {
+      "address": "/api",
+      "provider": "val-1"
+    }
+  ],
+  "rpc": [
+    {
+      "address": "/rpc",
+      "provider": "val-1"
+    }
+  ],
+  "sdk_version": "0.55.2",
+  "coin_type": "118",
+  "min_tx_fee": "0",
+  "addr_prefix": "cosmos",
+  "logo": "/logo.svg",
+  "assets": [
+    {
+      "base": "stake",
+      "symbol": "STAKE",
+      "exponent": "0",
+      "coingecko_id": "",
+      "logo": ""
+    }
+  ]
+}

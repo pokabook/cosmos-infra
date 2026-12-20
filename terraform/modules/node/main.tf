@@ -26,6 +26,17 @@ resource "aws_vpc_security_group_ingress_rule" "ssh" {
   cidr_ipv4         = each.value
 }
 
+resource "aws_vpc_security_group_ingress_rule" "http" {
+  for_each = toset(var.http_cidrs)
+
+  region            = var.region
+  security_group_id = aws_security_group.node_sg.id
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  cidr_ipv4         = each.value
+}
+
 resource "aws_key_pair" "node_key" {
   region     = var.region
   key_name   = "${var.name}-key"

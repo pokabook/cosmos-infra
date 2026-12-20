@@ -1,0 +1,16 @@
+server {
+    listen 80 default_server;
+    root /var/www/pingpub;
+
+    location / {
+        try_files $uri /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:1317/;
+    }
+
+    location /rpc/ {
+        proxy_pass http://127.0.0.1:26657/;
+    }
+}

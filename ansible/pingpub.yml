@@ -1,0 +1,48 @@
+- name: Set up PingPub on first node
+  hosts: validators[0]
+  become: true
+  tasks:
+    - name: Enable REST API
+      ansible.builtin.replace:
+        path: "{{ simd_home }}/config/app.toml"
+        after: '\[api\]'
+        before: '\[grpc\]'
+        regexp: '^enable = false'
+        replace: 'enable = true'
+      notify: Restart simd
+
+    - name: Install nginx
+      ansible.builtin.apt:
+        name: nginx
+        update_cache: true
+
+    - name: Create web directory
+      ansible.builtin.file:
+        path: /var/www/pingpub
+        state: directory
+        mode: "0755"
+
+    - name: Copy PingPub files
+      ansible.builtin.unarchive:
+        src: "{{ pingpub_archive }}"
+        dest: /var/www/pingpub
+        owner: root
+        group: root
+
+    - name: Configure nginx
+      ansible.builtin.template:
+        src: pingpub.conf.j2
+        dest: /etc/nginx/sites-available/default
+        mode: "0644"
+      notify: Reload nginx
+
+  handlers:
+    - name: Restart simd
+      ansible.builtin.systemd_service:
+        name: simd
+        state: restarted
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded

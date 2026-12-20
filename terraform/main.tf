@@ -19,6 +19,7 @@ module "node" {
   instance_type = var.instance_type
   public_key    = file(pathexpand(var.ssh_public_key_path))
   ssh_cidrs     = [local.myip]
+  http_cidrs    = each.key == "val-1" ? [local.myip] : []
 }
 
 module "p2p" {
