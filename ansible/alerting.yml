@@ -1,0 +1,30 @@
+- name: Set up Telegram alerts on first node
+  hosts: validators[0]
+  become: true
+  vars_files:
+    - telegram.yml
+  tasks:
+    - name: Add alert rules
+      ansible.builtin.copy:
+        src: grafana/alert-rules.yml
+        dest: /etc/grafana/provisioning/alerting/rules.yml
+        owner: root
+        group: grafana
+        mode: "0640"
+      notify: Restart Grafana
+
+    - name: Add Telegram contact point
+      ansible.builtin.template:
+        src: grafana-telegram.yml.j2
+        dest: /etc/grafana/provisioning/alerting/telegram.yml
+        owner: root
+        group: grafana
+        mode: "0640"
+      no_log: true
+      notify: Restart Grafana
+
+  handlers:
+    - name: Restart Grafana
+      ansible.builtin.systemd_service:
+        name: grafana-server
+        state: restarted

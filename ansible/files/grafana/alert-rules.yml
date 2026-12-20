@@ -1,0 +1,164 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: cosmos
+    folder: cosmos
+    interval: 10s
+    rules:
+      - uid: node-down
+        title: Node down
+        condition: B
+        for: 30s
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: "{{ $labels.node }} 응답 없음"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: up{job="cosmos"}
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+
+      - uid: chain-halted
+        title: Chain halted
+        condition: B
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "1분 동안 새 블록이 없음"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: max(increase(cometbft_consensus_latest_block_height[1m]))
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: lt, params: [1]}
+
+      - uid: node-behind
+        title: Node behind
+        condition: B
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $labels.node }} 블록 높이가 다른 노드보다 뒤처짐"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: scalar(max(cometbft_consensus_latest_block_height)) - cometbft_consensus_latest_block_height
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}
+
+      - uid: node-syncing
+        title: Node syncing
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $labels.node }} 가 밀린 블록을 받는 중"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: cometbft_blocksync_syncing
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: missed-signature
+        title: Missed signature
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "서명 누락: {{ $labels.node }}"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: |
+                max by (node) (max_over_time((
+                  (max by (node) (up{job="cosmos"}) unless max by (node) (cometbft_consensus_validator_last_signed_height)) >= bool 0
+                  or
+                  ((max by (node) (cometbft_consensus_latest_block_height) - max by (node) (cometbft_consensus_validator_last_signed_height)) > bool 0)
+                  + ((scalar(max(cometbft_consensus_latest_block_height)) - max by (node) (cometbft_consensus_validator_last_signed_height)) > bool 1)
+                )[30s:5s]))
+                * on () group_left () (max(max_over_time(cometbft_consensus_missing_validators[30s])) > bool 0)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+
+      - uid: node-not-signing
+        title: Node not signing
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $labels.node }} 가 켜져 있지만 서명하지 않음"
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: {from: 60, to: 0}
+            model:
+              refId: A
+              instant: true
+              expr: max by (node) (cometbft_consensus_latest_block_height) - max by (node) (cometbft_consensus_validator_last_signed_height)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [2]}

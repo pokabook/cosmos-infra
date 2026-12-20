@@ -3,3 +3,4 @@ localnet/out/
 ansible/inventory/hosts.yml
 ansible/out/
 .claude/
+ansible/telegram.yml
