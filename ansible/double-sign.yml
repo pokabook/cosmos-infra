@@ -1,0 +1,80 @@
+- name: Read validator key to duplicate
+  hosts: val-4
+  tasks:
+    - name: Read validator key
+      ansible.builtin.slurp:
+        src: "{{ simd_home }}/config/priv_validator_key.json"
+      register: validator_key
+      no_log: true
+
+    - name: Read signing state
+      ansible.builtin.slurp:
+        src: "{{ simd_home }}/data/priv_validator_state.json"
+      register: signing_state
+
+- name: Run second node with the same validator key
+  hosts: val-3
+  vars:
+    copy_home: "{{ simd_home }}-copy"
+  tasks:
+    - name: simd init
+      ansible.builtin.command: simd init val-4-copy --chain-id {{ chain_id }} --home {{ copy_home }}
+      args:
+        creates: "{{ copy_home }}/config/genesis.json"
+
+    - name: Copy genesis
+      ansible.builtin.copy:
+        src: "{{ simd_home }}/config/genesis.json"
+        dest: "{{ copy_home }}/config/genesis.json"
+        remote_src: true
+        mode: "0644"
+
+    - name: Copy validator key
+      ansible.builtin.copy:
+        content: "{{ hostvars['val-4'].validator_key.content | b64decode }}"
+        dest: "{{ copy_home }}/config/priv_validator_key.json"
+        mode: "0600"
+      no_log: true
+
+    - name: Copy signing state
+      ansible.builtin.copy:
+        content: "{{ hostvars['val-4'].signing_state.content | b64decode }}"
+        dest: "{{ copy_home }}/data/priv_validator_state.json"
+        mode: "0600"
+      when: copy_state | default(false) | bool
+
+    - name: Read node ID
+      ansible.builtin.command: simd comet show-node-id --home {{ simd_home }}
+      register: node_id
+      changed_when: false
+
+    - name: Read validator address
+      ansible.builtin.command: simd comet show-address --home {{ copy_home }}
+      register: validator_address
+      changed_when: false
+
+    - name: Start second node
+      become: true
+      ansible.builtin.command: >-
+        systemd-run --collect --unit simd-copy --uid {{ ansible_user }}
+        /usr/local/bin/simd start --home {{ copy_home }}
+        --p2p.laddr tcp://127.0.0.1:26666 --p2p.persistent_peers {{ node_id.stdout }}@127.0.0.1:26656
+        --rpc.laddr tcp://127.0.0.1:26667 --rpc.pprof_laddr "" --grpc.enable=false
+
+    - name: Wait until validator is tombstoned
+      ansible.builtin.command: simd query slashing signing-info {{ validator_address.stdout }} -o json
+      register: signing_info
+      changed_when: false
+      until: (signing_info.stdout | from_json).val_signing_info.tombstoned | default(false)
+      retries: 120
+      delay: 5
+
+    - name: Show signing info
+      ansible.builtin.debug:
+        var: (signing_info.stdout | from_json).val_signing_info
+
+    - name: Stop second node
+      become: true
+      ansible.builtin.systemd_service:
+        name: simd-copy
+        state: stopped

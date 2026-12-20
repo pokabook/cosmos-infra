@@ -1,0 +1,35 @@
+- name: Stop all nodes
+  hosts: validators
+  become: true
+  tasks:
+    - name: Stop second node
+      ansible.builtin.command: systemctl stop simd-copy
+      register: stop_copy
+      changed_when: stop_copy.rc == 0
+      failed_when: stop_copy.rc not in [0, 5]
+
+    - name: Stop simd
+      ansible.builtin.systemd_service:
+        name: simd
+        state: stopped
+
+- name: Delete chain data
+  hosts: validators
+  tasks:
+    - name: Delete second node
+      ansible.builtin.file:
+        path: "{{ simd_home }}-copy"
+        state: absent
+
+    - name: Delete blocks and signing state
+      ansible.builtin.command: simd comet unsafe-reset-all --home {{ simd_home }}
+      changed_when: true
+
+- name: Start all nodes
+  hosts: validators
+  become: true
+  tasks:
+    - name: Start simd
+      ansible.builtin.systemd_service:
+        name: simd
+        state: started
