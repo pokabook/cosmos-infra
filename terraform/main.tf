@@ -20,3 +20,12 @@ module "node" {
   public_key    = file(pathexpand(var.ssh_public_key_path))
   ssh_cidrs     = [local.myip]
 }
+
+module "p2p" {
+  source   = "./modules/p2p"
+  for_each = var.nodes
+
+  region            = each.value
+  security_group_id = module.node[each.key].security_group_id
+  peers             = { for k, n in module.node : k => "${n.public_ip}/32" if k != each.key }
+}
