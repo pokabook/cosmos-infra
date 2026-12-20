@@ -1,0 +1,5 @@
+localnet/out/
+.build/
+ansible/inventory/hosts.yml
+ansible/out/
+.claude/

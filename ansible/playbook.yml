@@ -1,0 +1,137 @@
+- name: Init each node and create gentx
+  hosts: validators
+  tasks:
+    - name: Copy simd binary
+      become: true
+      ansible.builtin.copy:
+        src: "{{ simd_bin }}"
+        dest: /usr/local/bin/simd
+        mode: "0755"
+
+    - name: simd init
+      ansible.builtin.command: simd init {{ inventory_hostname }} --chain-id {{ chain_id }} --home {{ simd_home }}
+      args:
+        creates: "{{ simd_home }}/config/genesis.json"
+
+    - name: Create validator key
+      ansible.builtin.command: simd keys add validator --keyring-backend test --home {{ simd_home }}
+      args:
+        creates: "{{ simd_home }}/keyring-test/validator.info"
+
+    - name: Read account address
+      ansible.builtin.command: simd keys show validator -a --keyring-backend test --home {{ simd_home }}
+      register: validator_address
+      changed_when: false
+
+    - name: Read node ID
+      ansible.builtin.command: simd comet show-node-id --home {{ simd_home }}
+      register: node_id
+      changed_when: false
+
+    - name: Set peer address
+      ansible.builtin.set_fact:
+        p2p_address: "{{ node_id.stdout }}@{{ ansible_host }}:26656"
+
+    - name: Read local genesis
+      ansible.builtin.slurp:
+        src: "{{ simd_home }}/config/genesis.json"
+      register: local_genesis
+
+    - name: Add own account to genesis
+      ansible.builtin.command: simd genesis add-genesis-account {{ validator_address.stdout }} {{ account_amount }} --home {{ simd_home }}
+      when: validator_address.stdout not in (local_genesis.content | b64decode)
+
+    - name: Create gentx directory
+      ansible.builtin.file:
+        path: "{{ simd_home }}/config/gentx"
+        state: directory
+        mode: "0755"
+
+    - name: Create gentx
+      ansible.builtin.command: >-
+        simd genesis gentx validator {{ gentx_amount }}
+        --chain-id {{ chain_id }} --keyring-backend test --home {{ simd_home }}
+        --output-document {{ simd_home }}/config/gentx/{{ inventory_hostname }}.json
+      args:
+        creates: "{{ simd_home }}/config/gentx/{{ inventory_hostname }}.json"
+
+    - name: Fetch gentx
+      ansible.builtin.fetch:
+        src: "{{ simd_home }}/config/gentx/{{ inventory_hostname }}.json"
+        dest: "{{ playbook_dir }}/out/gentx/"
+        flat: true
+
+- name: Build genesis on first node
+  hosts: validators[0]
+  tasks:
+    - name: Read genesis
+      ansible.builtin.slurp:
+        src: "{{ simd_home }}/config/genesis.json"
+      register: genesis
+
+    - name: Add other accounts to genesis
+      ansible.builtin.command: simd genesis add-genesis-account {{ hostvars[item].validator_address.stdout }} {{ account_amount }} --home {{ simd_home }}
+      loop: "{{ groups.validators }}"
+      when: hostvars[item].validator_address.stdout not in (genesis.content | b64decode)
+
+    - name: Copy all gentx files
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/out/gentx/"
+        dest: "{{ simd_home }}/config/gentx/"
+        mode: "0644"
+
+    - name: collect-gentxs
+      ansible.builtin.command: simd genesis collect-gentxs --home {{ simd_home }}
+      when: (genesis.content | b64decode | from_json).app_state.genutil.gen_txs | length == 0
+
+    - name: Validate genesis
+      ansible.builtin.command: simd genesis validate --home {{ simd_home }}
+      changed_when: false
+
+    - name: Fetch final genesis
+      ansible.builtin.fetch:
+        src: "{{ simd_home }}/config/genesis.json"
+        dest: "{{ playbook_dir }}/out/genesis.json"
+        flat: true
+
+- name: Distribute genesis, set peers, start
+  hosts: validators
+  tasks:
+    - name: Copy genesis
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/out/genesis.json"
+        dest: "{{ simd_home }}/config/genesis.json"
+        mode: "0644"
+
+    - name: Set persistent_peers
+      ansible.builtin.lineinfile:
+        path: "{{ simd_home }}/config/config.toml"
+        regexp: "^persistent_peers = "
+        line: >-
+          persistent_peers = "{{ groups.validators | reject('equalto', inventory_hostname)
+          | map('extract', hostvars, 'p2p_address') | join(',') }}"
+      notify: Restart simd
+
+    - name: Install systemd unit
+      become: true
+      ansible.builtin.template:
+        src: simd.service.j2
+        dest: /etc/systemd/system/simd.service
+        mode: "0644"
+      notify: Restart simd
+
+    - name: Start simd
+      become: true
+      ansible.builtin.systemd_service:
+        name: simd
+        state: started
+        enabled: true
+        daemon_reload: true
+
+  handlers:
+    - name: Restart simd
+      become: true
+      ansible.builtin.systemd_service:
+        name: simd
+        state: restarted
+        daemon_reload: true

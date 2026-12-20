@@ -1,0 +1,12 @@
+[Unit]
+Description=simd
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User={{ ansible_user }}
+ExecStart=/usr/local/bin/simd start --home {{ simd_home }}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
