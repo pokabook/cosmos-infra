@@ -1,0 +1,137 @@
+- name: Enable node metrics
+  hosts: validators
+  serial: 1
+  tasks:
+    - name: Enable CometBFT metrics
+      ansible.builtin.lineinfile:
+        path: "{{ simd_home }}/config/config.toml"
+        regexp: '^prometheus = '
+        line: prometheus = true
+      notify: Restart simd
+
+    - name: Restart simd now if needed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait until node is in sync
+      ansible.builtin.uri:
+        url: http://127.0.0.1:26657/status
+      register: status
+      until: status.json is defined and not status.json.result.sync_info.catching_up
+      retries: 30
+      delay: 2
+
+  handlers:
+    - name: Restart simd
+      become: true
+      ansible.builtin.systemd_service:
+        name: simd
+        state: restarted
+
+- name: Set up Prometheus and Grafana on first node
+  hosts: validators[0]
+  become: true
+  tasks:
+    - name: Install Prometheus
+      ansible.builtin.apt:
+        name: prometheus
+        update_cache: true
+        install_recommends: false
+
+    - name: Configure Prometheus
+      ansible.builtin.template:
+        src: prometheus.yml.j2
+        dest: /etc/prometheus/prometheus.yml
+        mode: "0644"
+      notify: Restart Prometheus
+
+    - name: Set Prometheus listen address
+      ansible.builtin.copy:
+        content: "ARGS='--web.listen-address=127.0.0.1:9091'\n"
+        dest: /etc/default/prometheus
+        mode: "0644"
+      notify: Restart Prometheus
+
+    - name: Download Grafana apt key
+      ansible.builtin.get_url:
+        url: https://apt.grafana.com/gpg-full.key
+        dest: /etc/apt/keyrings/grafana.asc
+        mode: "0644"
+
+    - name: Add Grafana apt repository
+      ansible.builtin.copy:
+        content: "deb [signed-by=/etc/apt/keyrings/grafana.asc] https://apt.grafana.com stable main\n"
+        dest: /etc/apt/sources.list.d/grafana.list
+        mode: "0644"
+
+    - name: Install Grafana
+      ansible.builtin.apt:
+        name: grafana
+        update_cache: true
+
+    - name: Configure Grafana
+      ansible.builtin.template:
+        src: grafana.ini.j2
+        dest: /etc/grafana/grafana.ini
+        owner: root
+        group: grafana
+        mode: "0640"
+      notify: Restart Grafana
+
+    - name: Add Prometheus data source
+      ansible.builtin.copy:
+        src: grafana/datasource.yml
+        dest: /etc/grafana/provisioning/datasources/prometheus.yml
+        mode: "0644"
+      notify: Restart Grafana
+
+    - name: Add dashboard provider
+      ansible.builtin.copy:
+        src: grafana/dashboards.yml
+        dest: /etc/grafana/provisioning/dashboards/cosmos.yml
+        mode: "0644"
+      notify: Restart Grafana
+
+    - name: Create dashboard directory
+      ansible.builtin.file:
+        path: /var/lib/grafana/dashboards
+        state: directory
+        mode: "0755"
+
+    - name: Copy dashboard
+      ansible.builtin.copy:
+        src: grafana/cosmos.json
+        dest: /var/lib/grafana/dashboards/cosmos.json
+        mode: "0644"
+
+    - name: Start Prometheus and Grafana
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+      loop:
+        - prometheus
+        - grafana-server
+
+    - name: Add Grafana path to nginx
+      ansible.builtin.template:
+        src: pingpub.conf.j2
+        dest: /etc/nginx/sites-available/default
+        mode: "0644"
+      notify: Reload nginx
+
+  handlers:
+    - name: Restart Prometheus
+      ansible.builtin.systemd_service:
+        name: prometheus
+        state: restarted
+
+    - name: Restart Grafana
+      ansible.builtin.systemd_service:
+        name: grafana-server
+        state: restarted
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded

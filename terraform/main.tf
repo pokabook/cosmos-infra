@@ -28,5 +28,16 @@ module "p2p" {
 
   region            = each.value
   security_group_id = module.node[each.key].security_group_id
+  port              = 26656
   peers             = { for k, n in module.node : k => "${n.public_ip}/32" if k != each.key }
+}
+
+module "metrics" {
+  source   = "./modules/p2p"
+  for_each = { for k, r in var.nodes : k => r if k != "val-1" }
+
+  region            = each.value
+  security_group_id = module.node[each.key].security_group_id
+  port              = 26660
+  peers             = { val-1 = "${module.node["val-1"].public_ip}/32" }
 }
