@@ -4,3 +4,6 @@ simd_home: "/home/{{ ansible_user }}/.simapp"
 account_amount: 500000000stake
 gentx_amount: 100000000stake
 pingpub_archive: "{{ playbook_dir }}/../.build/pingpub/pingpub.tar.gz"
+
+config_toml_settings:
+  peer_gossip_sleep_duration: 10ms

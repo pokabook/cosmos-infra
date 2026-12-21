@@ -1,0 +1,34 @@
+- name: Set config.toml values
+  hosts: validators
+  serial: 1
+  tasks:
+    - name: Check that each key exists
+      ansible.builtin.command: grep -c "^{{ item.key }} = " {{ simd_home }}/config/config.toml
+      loop: "{{ config_toml_settings | dict2items }}"
+      changed_when: false
+
+    - name: Set values
+      ansible.builtin.lineinfile:
+        path: "{{ simd_home }}/config/config.toml"
+        regexp: "^{{ item.key }} = "
+        line: '{{ item.key }} = "{{ item.value }}"'
+      loop: "{{ config_toml_settings | dict2items }}"
+      notify: Restart simd
+
+    - name: Restart simd now if needed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Wait until node is in sync
+      ansible.builtin.uri:
+        url: http://127.0.0.1:26657/status
+      register: status
+      until: status.json is defined and not status.json.result.sync_info.catching_up
+      retries: 30
+      delay: 2
+
+  handlers:
+    - name: Restart simd
+      become: true
+      ansible.builtin.systemd_service:
+        name: simd
+        state: restarted
