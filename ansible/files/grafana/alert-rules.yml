@@ -126,7 +126,7 @@ groups:
                   (max by (node) (up{job="cosmos"}) unless max by (node) (cometbft_consensus_validator_last_signed_height)) >= bool 0
                   or
                   ((max by (node) (cometbft_consensus_latest_block_height) - max by (node) (cometbft_consensus_validator_last_signed_height)) > bool 0)
-                  + ((scalar(max(cometbft_consensus_latest_block_height)) - max by (node) (cometbft_consensus_validator_last_signed_height)) > bool 1)
+                  + ((scalar(max(cometbft_consensus_latest_block_height)) - max by (node) (cometbft_consensus_validator_last_signed_height)) > bool 20)
                 )[30s:5s]))
                 * on () group_left () (max(max_over_time(cometbft_consensus_missing_validators[30s])) > bool 0)
           - refId: B
