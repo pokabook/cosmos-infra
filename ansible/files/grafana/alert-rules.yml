@@ -79,7 +79,7 @@ groups:
               type: threshold
               expression: A
               conditions:
-                - evaluator: {type: gt, params: [2]}
+                - evaluator: {type: gt, params: [20]}
 
       - uid: node-syncing
         title: Node syncing
@@ -161,4 +161,4 @@ groups:
               type: threshold
               expression: A
               conditions:
-                - evaluator: {type: gt, params: [2]}
+                - evaluator: {type: gt, params: [20]}
