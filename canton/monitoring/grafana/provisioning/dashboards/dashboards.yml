@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: canton
+    folder: Canton
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

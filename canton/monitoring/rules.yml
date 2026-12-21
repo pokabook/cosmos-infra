@@ -1,0 +1,38 @@
+groups:
+  - name: validator
+    rules:
+      - alert: MetricsDown
+        expr: up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.job }} metrics endpoint is down"}
+
+      - alert: ParticipantUnhealthy
+        expr: daml_health_status{node=~"sv|app-provider|app-user", component=~"sv|app-provider|app-user"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "participant {{ $labels.node }} is not healthy"}
+
+      - alert: NoSequencerSubscription
+        expr: daml_sequencer_client_sequencer_connection_pool_active_subscriptions{component="participant"} < 1
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "participant {{ $labels.node }} has no sequencer subscription"}
+
+      - alert: SequencerEventDelay
+        expr: daml_sequencer_client_handler_delay{component="participant"} > 10000
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "participant {{ $labels.node }} processes events {{ $value }}ms behind"}
+
+      - alert: ValidatorStoreLag
+        expr: (splice_store_last_seen_record_time_ms - splice_store_last_ingested_record_time_ms) > 60000
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "{{ $labels.node_name }} {{ $labels.store_name }} is behind the ledger"}
+
+      - alert: MiningRoundStuck
+        expr: changes(splice_sv_dso_store_latest_open_mining_round[30m]) == 0 and count_over_time(splice_sv_dso_store_latest_open_mining_round[30m]) >= 170
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "open mining round has not advanced for 30m"}

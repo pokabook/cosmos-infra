@@ -1,0 +1,27 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ${MONITORING_DIR}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ${MONITORING_DIR}/rules.yml:/etc/prometheus/rules.yml:ro
+    ports:
+      - "127.0.0.1:9091:9090"
+    profiles: [sv, app-provider, app-user]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: grafana
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ${MONITORING_DIR}/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ${MONITORING_DIR}/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3030:3000"
+    depends_on: [prometheus]
+    profiles: [sv, app-provider, app-user]
