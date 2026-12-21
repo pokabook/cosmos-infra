@@ -32,3 +32,13 @@ variable "ssh_public_key_path" {
   type    = string
   default = "~/.ssh/cosmos.pub"
 }
+
+variable "volume_iops" {
+  type    = number
+  default = 3000
+}
+
+variable "volume_throughput" {
+  type    = number
+  default = 125
+}

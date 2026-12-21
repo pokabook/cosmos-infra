@@ -29,3 +29,11 @@ variable "ssh_cidrs" {
 variable "http_cidrs" {
   type = list(string)
 }
+
+variable "volume_iops" {
+  type = number
+}
+
+variable "volume_throughput" {
+  type = number
+}

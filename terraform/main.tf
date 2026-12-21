@@ -12,14 +12,16 @@ module "node" {
   source   = "./modules/node"
   for_each = var.nodes
 
-  region        = each.value
-  name          = "${var.name}-${each.key}"
-  vpc_id        = module.vpc[each.value].vpc_id
-  subnet_id     = module.vpc[each.value].public_subnet_id
-  instance_type = var.instance_type
-  public_key    = file(pathexpand(var.ssh_public_key_path))
-  ssh_cidrs     = [local.myip]
-  http_cidrs    = each.key == "val-1" ? [local.myip] : []
+  region            = each.value
+  name              = "${var.name}-${each.key}"
+  vpc_id            = module.vpc[each.value].vpc_id
+  subnet_id         = module.vpc[each.value].public_subnet_id
+  instance_type     = var.instance_type
+  volume_iops       = var.volume_iops
+  volume_throughput = var.volume_throughput
+  public_key        = file(pathexpand(var.ssh_public_key_path))
+  ssh_cidrs         = [local.myip]
+  http_cidrs        = each.key == "val-1" ? [local.myip] : []
 }
 
 module "p2p" {
