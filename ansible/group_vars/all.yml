@@ -7,4 +7,5 @@ pingpub_archive: "{{ playbook_dir }}/../.build/pingpub/pingpub.tar.gz"
 
 config_toml_settings:
   peer_gossip_sleep_duration: 10ms
-  timeout_commit: 370ms
+  timeout_commit: 387ms
+  flush_throttle_timeout: 1ms

@@ -112,6 +112,14 @@
           | map('extract', hostvars, 'p2p_address') | join(',') }}"
       notify: Restart simd
 
+    - name: Set config.toml values
+      ansible.builtin.lineinfile:
+        path: "{{ simd_home }}/config/config.toml"
+        regexp: "^{{ item.key }} = "
+        line: '{{ item.key }} = "{{ item.value }}"'
+      loop: "{{ config_toml_settings | dict2items }}"
+      notify: Restart simd
+
     - name: Install systemd unit
       become: true
       ansible.builtin.template:
